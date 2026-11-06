@@ -14,8 +14,8 @@ browser** link of its User's Guide.
   it reads the mode the documentation site shows (the reader's choice, else the system's) and
   hands it to the playground.
 
-The engine needs Java 25, so the page uses an early CheerpJ release
-(`cjrtnc.leaningtech.com/20261001_3641`), the first whose runtime accepts `version: 25`.
+The engine needs Java 25, so the page uses CheerpJ 5.0 (`cjrtnc.leaningtech.com/5.0`), whose
+runtime accepts `version: 25`. CheerpJ still considers its Java 25 support a preview.
 
 ## Running it locally
 
