@@ -238,7 +238,8 @@ exactly this listener.
 - **Evaluating while running** — the console when nothing is paused — runs the expression on the
   server's thread while the script thread may be executing in the same realm. It is a debugging
   convenience, not a synchronised operation.
-- **One client at a time**; a second connection is refused.
+- **One client at a time**; a second connection is refused. A client that attaches while the
+  previous one is closing waits up to 2 seconds for it to finish.
 - `--debugger` keeps every variable in a scope object rather than a JVM local, which is what lets
   a debugger see it. Scripts run noticeably slower with it; without it the engine is exactly as
   fast as before, since no hook is compiled.

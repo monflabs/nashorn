@@ -120,8 +120,38 @@ public final class ScriptRunner {
         final Thread thread = Thread.currentThread();
         final ScriptEngine engine;
         volatile boolean stopRequested;
+        /** Ends the run at its next pause; removed when the run ends without one. */
+        volatile DebugListener stopListener;
+        private boolean interrupted;
+        private boolean ended;
+
         Run(final ScriptEngine engine) {
             this.engine = engine;
+        }
+
+        synchronized void interrupt() {
+            if (!ended) {
+                interrupted = true;
+                thread.interrupt();
+            }
+        }
+
+        /**
+         * Ends the run on its thread, which no interrupt reaches afterwards and
+         * which keeps none for the next run.
+         */
+        synchronized void end() {
+            ended = true;
+            Thread.interrupted();
+            if (interrupted) {
+                // CheerpJ: the next wait throws even though the interrupt status is
+                // cleared, which ends the next debug run at its first pause
+                try {
+                    wait(1);
+                } catch (final InterruptedException e) {
+                    // consumed
+                }
+            }
         }
     }
 
@@ -150,15 +180,24 @@ public final class ScriptRunner {
         }
         run.stopRequested = true;
         final Debugger debugger = Debugger.of(run.engine);
-        debugger.addListener(new DebugListener() {
+        final PausedEvent pause = debugger.currentPause();
+        if (pause != null && !pause.isResumed()) {
+            pause.terminate();
+            return;
+        }
+        final DebugListener stopAtPause = new DebugListener() {
             @Override
             public void paused(final PausedEvent event) {
                 debugger.removeListener(this);
-                event.terminate();
+                if (current.get() == run) {
+                    event.terminate();
+                }
             }
-        });
+        };
+        run.stopListener = stopAtPause;
+        debugger.addListener(stopAtPause);
         debugger.pause();
-        run.thread.interrupt();
+        run.interrupt();
     }
 
     /** Whether a script is running. */
@@ -432,7 +471,11 @@ public final class ScriptRunner {
 
     /** Reports how the run ended; always called exactly once per run. */
     private Object finish(final Run run, final Listener listener, final long start, final Throwable failure) {
-        Thread.interrupted();
+        run.end();
+        final DebugListener stopListener = run.stopListener;
+        if (stopListener != null) {
+            Debugger.of(run.engine).removeListener(stopListener);
+        }
         current.set(null);
         final boolean terminated = run.stopRequested || isTerminated(failure);
         listener.finished(new Result((System.nanoTime() - start) / 1_000_000, terminated ? null : failure, terminated));

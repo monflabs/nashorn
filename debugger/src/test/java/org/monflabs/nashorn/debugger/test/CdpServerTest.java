@@ -138,6 +138,26 @@ public class CdpServerTest {
         }
     }
 
+    @Test
+    public void aClientCanAttachRightAfterTheLastOneClosed() throws Exception {
+        for (int i = 0; i < 20; i++) {
+            try (CdpClient client = new CdpClient(server.webSocketUrl())) {
+                assertNotNull(client.call("Runtime.getIsolateId").get("id"), "attach " + i);
+            }
+        }
+    }
+
+    @Test
+    public void aClientCanAttachAfterTheLastOneDroppedItsSocket() throws Exception {
+        // the raw request closes its socket without a WebSocket close
+        final String response = rawRequest("GET " + path() + " HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                + "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n");
+        assertTrue(response.startsWith("HTTP/1.1 101 "), response);
+        try (CdpClient client = new CdpClient(server.webSocketUrl())) {
+            assertNotNull(client.call("Runtime.getIsolateId").get("id"));
+        }
+    }
+
     private String path() {
         final String url = server.webSocketUrl();
         return url.substring(url.lastIndexOf('/'));

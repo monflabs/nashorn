@@ -71,7 +71,8 @@ final class ServerEnd implements CdpTransport {
     }
 
     @Override
-    public void send(final String text) throws IOException {
+    public synchronized void send(final String text) throws IOException {
+        // one message at a time, as a socket delivers them: the paused script and the session both send
         if (closed.get()) {
             throw new IOException("connection closed");
         }
@@ -87,9 +88,11 @@ final class ServerEnd implements CdpTransport {
             return;
         }
         inbox.offer(CLOSE);
-        final CdpClientChannel.ChannelListener listener = peer.listener();
-        if (listener != null) {
-            listener.onClosed(reason);
+        synchronized (this) {
+            final CdpClientChannel.ChannelListener listener = peer.listener();
+            if (listener != null) {
+                listener.onClosed(reason);
+            }
         }
     }
 
