@@ -24,6 +24,7 @@ package org.monflabs.nashorn.playground.test;
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertNotNull;
+import static org.testng.Assert.assertNull;
 import static org.testng.Assert.assertTrue;
 
 import java.io.IOException;
@@ -38,6 +39,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import org.monflabs.nashorn.playground.Playground;
 import org.monflabs.nashorn.playground.Sample;
 import org.monflabs.nashorn.playground.SampleLibrary;
 import org.testng.annotations.Test;
@@ -97,6 +99,43 @@ public class SampleLibraryTest {
             }
         }
         assertTrue(missing.isEmpty(), missing.size() + " sample(s) lack a README paragraph:\n" + String.join("\n", missing));
+    }
+
+    @Test
+    public void urlNamesAreReadableAndUnique() throws IOException {
+        final SampleLibrary library = SampleLibrary.load();
+        final java.util.Set<String> names = new java.util.HashSet<>();
+        for (final Sample sample : library.samples()) {
+            final String name = sample.urlName();
+            assertTrue(name.matches("[a-z0-9-]+(/[a-z0-9-]+)+"), name);
+            assertTrue(names.add(name), "two samples named " + name);
+            assertEquals(library.byUrlName(name), sample);
+        }
+        assertEquals(library.byId("01 - Getting started/01 - Hello").urlName(), "getting-started/hello");
+        assertNull(library.byUrlName("no/such-sample"));
+    }
+
+    @Test
+    public void urlNamesDropNumbersAndPunctuation() throws IOException {
+        final Path dir = Files.createTempDirectory("samples");
+        try {
+            final Path main = dir.resolve("03 - ECMAScript support/12 - ES2026/04 - Math.sumPrecise()/main.js");
+            Files.createDirectories(main.getParent());
+            Files.writeString(main, "");
+            assertEquals(SampleLibrary.load(dir).samples().get(0).urlName(), "ecmascript-support/es2026/math-sumprecise");
+        } finally {
+            try (Stream<Path> walk = Files.walk(dir)) {
+                for (final Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    Files.delete(p);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void theSampleArgument() {
+        assertEquals(Playground.sampleArgument(new String[] {"--dark", "--sample=a/b"}), "a/b");
+        assertNull(Playground.sampleArgument(new String[] {"--dark"}));
     }
 
     @Test

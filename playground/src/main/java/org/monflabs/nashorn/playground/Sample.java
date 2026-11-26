@@ -23,6 +23,7 @@
 package org.monflabs.nashorn.playground;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -44,5 +45,22 @@ public record Sample(String id, List<String> categories, String title, String so
     /** The name the script runs under. */
     public String fileName() {
         return id.substring(id.lastIndexOf('/') + 1) + "/main.js";
+    }
+
+    /**
+     * The name of the sample in a URL: its folders without their numbers, in
+     * lower case, with hyphens, such as {@code getting-started/hello}.
+     */
+    public String urlName() {
+        final StringBuilder name = new StringBuilder();
+        for (final String folder : id.split("/")) {
+            if (!name.isEmpty()) {
+                name.append('/');
+            }
+            name.append(SampleLibrary.displayName(folder).toLowerCase(Locale.ROOT)
+                    .replaceAll("[^a-z0-9]+", "-")
+                    .replaceAll("^-|-$", ""));
+        }
+        return name.toString();
     }
 }

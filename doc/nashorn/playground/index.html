@@ -102,11 +102,30 @@ Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
         const dir = location.pathname.replace(/[^/]*$/, "");
         const jar = "/app" + dir + "nashorn-playground-cheerpj.jar";
         try {
-          await cheerpjInit({ version: 25 });
+          await cheerpjInit({
+            version: 25,
+            natives: {
+              // PlaygroundCheerpJ.showInUrl: the sample shown is in the URL, to bookmark or share
+              async Java_org_monflabs_nashorn_playground_cheerpj_PlaygroundCheerpJ_showInUrl(lib, name, title) {
+                const params = new URLSearchParams(location.search);
+                params.set("sample", name);
+                // a name is made of [a-z0-9-] and slashes, which stay readable
+                const query = params.toString().replace(/%2F/g, "/");
+                history.replaceState(null, "", location.pathname + "?" + query + location.hash);
+                document.title = "Nashorn Playground - " + title.replace(/`/g, "");
+              },
+            },
+          });
           cheerpjCreateDisplay(-1, -1, document.getElementById("cheerpj"));
           document.getElementById("loading").remove();
-          // The playground starts in the same mode
-          await cheerpjRunMain("org.monflabs.nashorn.playground.cheerpj.PlaygroundCheerpJ", jar, "--" + theme);
+          // The playground starts in the same mode, on the sample named in the URL
+          // (?sample=getting-started/hello), else the last one shown
+          const args = ["--" + theme];
+          const sample = new URLSearchParams(location.search).get("sample");
+          if (sample) {
+            args.push("--sample=" + sample);
+          }
+          await cheerpjRunMain("org.monflabs.nashorn.playground.cheerpj.PlaygroundCheerpJ", jar, ...args);
         } catch (e) {
           document.getElementById("loading").textContent =
             "The playground could not be started: " + e;

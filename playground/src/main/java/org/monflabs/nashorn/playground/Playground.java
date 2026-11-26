@@ -46,16 +46,33 @@ public final class Playground {
 
     /**
      * Opens the window.
-     * @param args {@code --dark} or {@code --light} to force the theme; otherwise the system's
+     * @param args {@code --dark} or {@code --light} to force the theme; otherwise the system's.
+     *     {@code --sample=NAME} opens that sample (a name of {@link Sample#urlName()})
      */
     public static void main(final String[] args) {
         open(args, frame -> { });
     }
 
     /**
+     * The sample that {@code --sample=NAME} asks for.
+     * @param args the arguments
+     * @return the name, or null
+     */
+    public static String sampleArgument(final String[] args) {
+        String name = null;
+        for (final String arg : args) {
+            if (arg.startsWith("--sample=")) {
+                name = arg.substring("--sample=".length());
+            }
+        }
+        return name;
+    }
+
+    /**
      * Opens the window, letting the caller adjust the frame before it is shown - the
      * browser (CheerpJ) build makes it undecorated and maximized, to fill the page.
-     * @param args {@code --dark} or {@code --light} to force the theme; otherwise the system's
+     * @param args {@code --dark} or {@code --light} to force the theme; otherwise the system's;
+     *     {@code --sample=NAME} opens that sample
      * @param beforeShow called on the event dispatch thread with the frame, before it is made visible
      */
     public static void open(final String[] args, final Consumer<? super PlaygroundFrame> beforeShow) {
@@ -76,6 +93,7 @@ public final class Playground {
             try {
                 final PlaygroundFrame frame = new PlaygroundFrame(SampleLibrary.load(), dark);
                 beforeShow.accept(frame);
+                frame.openFirst(sampleArgument(args));
                 frame.setVisible(true);
             } catch (final IOException e) {
                 throw new IllegalStateException("cannot load the samples", e);

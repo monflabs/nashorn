@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.prefs.Preferences;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
@@ -107,6 +108,8 @@ public final class PlaygroundFrame extends JFrame {
     private transient Sample sample;
     private transient Sample scratch;
     private transient Future<?> queued;
+    private final transient SampleLibrary library;
+    private transient Consumer<Sample> sampleShown = s -> { };
 
     /**
      * Creates the window.
@@ -117,6 +120,7 @@ public final class PlaygroundFrame extends JFrame {
         super("Nashorn Playground");
         this.mono = new Font(Font.MONOSPACED, Font.PLAIN, 13);
         this.dark = dark;
+        this.library = library;
         scratch = loadScratch();
         tree = new SampleTree(library, scratch);
         editor = new EditorPane(this, mono, dark);
@@ -182,12 +186,6 @@ public final class PlaygroundFrame extends JFrame {
                 prefs.putInt("readmeDivider", readmeSplit.getDividerLocation());
             }
         });
-        if (!tree.select(prefs.get("sample", ""))) {
-            final List<Sample> samples = library.samples();
-            if (!samples.isEmpty()) {
-                tree.select(samples.get(0).id());
-            }
-        }
     }
 
     private JComponent toolbar() {
@@ -270,6 +268,34 @@ public final class PlaygroundFrame extends JFrame {
 
     // -- samples ----------------------------------------------------------------
 
+    /**
+     * Selects the first sample, before the window is shown: the one named, else
+     * the last one shown, else the first of the library.
+     * @param urlName a name of {@link Sample#urlName()}, or null; an unknown one is ignored
+     */
+    public void openFirst(final String urlName) {
+        final Sample asked = urlName == null ? null
+                : urlName.equals(scratch.urlName()) ? scratch : library.byUrlName(urlName);
+        if (asked != null && tree.select(asked.id())) {
+            return;
+        }
+        if (!tree.select(prefs.get("sample", ""))) {
+            final List<Sample> samples = library.samples();
+            if (!samples.isEmpty()) {
+                tree.select(samples.get(0).id());
+            }
+        }
+    }
+
+    /**
+     * Tells a listener each sample shown, for a host that shows it elsewhere:
+     * the browser build puts its name in the page's URL.
+     * @param listener called on the event dispatch thread
+     */
+    public void onSampleShown(final Consumer<Sample> listener) {
+        sampleShown = listener;
+    }
+
     private void show(final Sample s) {
         if (sample != null && sample == scratch) {
             saveScratch();
@@ -277,6 +303,7 @@ public final class PlaygroundFrame extends JFrame {
         // selecting another sample cancels any debug session on the old one
         cancelDebugSession();
         sample = s;
+        sampleShown.accept(s);
         editor.show(s.source(), s.files(), true);
         readme.show(s.readme() != null ? s.readme() : "## " + s.title());
         setTitle("Nashorn Playground - " + s.title());

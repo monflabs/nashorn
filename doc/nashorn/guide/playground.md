@@ -37,6 +37,10 @@ runs the same application in the page, through [CheerpJ](https://cheerpj.com) â€
 install. It opens in the mode, light or dark, the site is showing. Expect a slow first start: it
 downloads a Java runtime compiled to WebAssembly.
 
+The page's URL names the sample shown, so that it can be bookmarked or shared: for example
+[playground/index.html?sample=ecmascript-support/es2020/optional-chaining](../playground/index.html?sample=ecmascript-support/es2020/optional-chaining ':ignore').
+The desktop playground takes the same name as `--sample=NAME`.
+
 ## The samples
 
 The tree on the left holds five categories, read straight out of the jar's resources:
