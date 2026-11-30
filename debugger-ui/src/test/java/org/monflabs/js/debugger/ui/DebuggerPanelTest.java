@@ -122,6 +122,16 @@ public class DebuggerPanelTest {
     }
 
     @Test
+    public void theColumnsStartAtTheirSharesOfTheWidth() {
+        // 1000 pixels, dividers of 10: scripts 150 (15%), sidebar 250 (25%), the source the rest
+        assertEquals(DebuggerPanel.columnDividers(1000, 10)[0], 150);
+        assertEquals(DebuggerPanel.columnDividers(1000, 10)[1], 1000 - 150 - 10 - 250 - 10);
+        // narrow, each keeps its minimum
+        assertEquals(DebuggerPanel.columnDividers(600, 10)[0], 120);
+        assertEquals(DebuggerPanel.columnDividers(600, 10)[1], 600 - 120 - 10 - 220 - 10);
+    }
+
+    @Test
     public void theConsoleStartsAtASeventhOfTheHeight() throws Exception {
         // a 700 pixels high debugger: a 100 pixels console under a split 680 pixels high
         assertEquals(onEdtGet(() -> {

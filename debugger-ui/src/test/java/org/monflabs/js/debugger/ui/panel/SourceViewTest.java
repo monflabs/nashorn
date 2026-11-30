@@ -27,6 +27,12 @@ import static org.testng.Assert.assertTrue;
 import java.awt.Font;
 import java.util.ArrayList;
 import java.util.List;
+import javax.swing.JMenuItem;
+import java.util.function.Consumer;
+import java.awt.geom.Rectangle2D;
+import java.awt.event.MouseEvent;
+import java.awt.Point;
+import java.awt.Component;
 import org.monflabs.js.debugger.ui.model.Breakpoint;
 import org.testng.annotations.Test;
 
@@ -108,5 +114,90 @@ public class SourceViewTest {
         view.setExecutionLine(0);
         view.clearExecutionLine();
         assertEquals(view.gutter().getBookmarks().length, 0);
+    }
+
+    @Test
+    public void theExpressionUnderTheMouseIsTheIdentifierWithItsMembers() {
+        final String line = "var x = obj.prop.leaf + a?.b + c[0].d + this.e; return 42;";
+        assertEquals(SourceView.expressionAt(line, line.indexOf("leaf") + 1), "obj.prop.leaf");
+        assertEquals(SourceView.expressionAt(line, line.indexOf("prop")), "obj.prop");
+        assertEquals(SourceView.expressionAt(line, line.indexOf("obj") + 2), "obj");
+        // no optional chain or computed member: they could run code, or mean another thing
+        assertEquals(SourceView.expressionAt(line, line.indexOf("b +")), "b");
+        assertEquals(SourceView.expressionAt(line, line.indexOf("d +")), "d");
+        assertEquals(SourceView.expressionAt(line, line.indexOf("this")), "this");
+        assertEquals(SourceView.expressionAt(line, line.indexOf("e;")), "this.e");
+        // a keyword, a number, an operator: nothing
+        assertEquals(SourceView.expressionAt(line, line.indexOf("return")), null);
+        assertEquals(SourceView.expressionAt(line, line.indexOf("42")), null);
+        assertEquals(SourceView.expressionAt(line, line.indexOf("=")), null);
+    }
+
+    /** An inspector that answers at once, recording what it is asked. */
+    private static final class Answering implements SourceView.Inspector {
+        final List<String> asked = new ArrayList<>();
+        final List<String> watched = new ArrayList<>();
+
+        @Override
+        public void evaluate(final String expression, final Consumer<String> whenReady) {
+            asked.add(expression);
+            whenReady.accept(expression.equals("b") ? "2" : null);
+        }
+
+        @Override
+        public void addWatch(final String expression) {
+            watched.add(expression);
+        }
+    }
+
+    private static MouseEvent hoverAt(final SourceView view, final int offset) throws Exception {
+        final Rectangle2D at = view.textArea().modelToView2D(offset);
+        final Point point = new Point((int) at.getX() + 2, (int) at.getCenterY());
+        return new MouseEvent(
+                view.textArea(), MouseEvent.MOUSE_MOVED, 0, 0, point.x, point.y, 0, false);
+    }
+
+    @Test
+    public void hoveringAVariableShowsItsValueOnceEvaluated() throws Exception {
+        final SourceView view = view(new ArrayList<>());
+        view.setSize(400, 300);
+        view.doLayout();
+        view.textArea().setSize(400, 300);
+        final Answering inspector = new Answering();
+        view.setInspector(inspector);
+        final int b = view.textArea().getText().indexOf("b =");
+        // the value is asked for, then shown when the mouse is over the variable again
+        assertEquals(view.textArea().getToolTipText(hoverAt(view, b)), null);
+        assertEquals(view.textArea().getToolTipText(hoverAt(view, b)), "b: 2");
+        assertEquals(inspector.asked, List.of("b"));
+        // a new pause: asked again
+        view.forgetHover();
+        view.textArea().getToolTipText(hoverAt(view, b));
+        assertEquals(inspector.asked, List.of("b", "b"));
+    }
+
+    @Test
+    public void withoutAnInspectorThereIsNoTooltip() throws Exception {
+        final SourceView view = view(new ArrayList<>());
+        view.textArea().setSize(400, 300);
+        assertEquals(view.textArea().getToolTipText(hoverAt(view, 4)), null);
+    }
+
+    @Test
+    public void theSelectionIsAddedToTheWatchesFromTheContextMenu() {
+        final SourceView view = view(new ArrayList<>());
+        final Answering inspector = new Answering();
+        view.setInspector(inspector);
+        final String text = view.textArea().getText();
+        view.textArea().select(text.indexOf("b"), text.indexOf("b") + 5);
+        JMenuItem addWatch = null;
+        for (final Component c : view.textArea().getPopupMenu().getComponents()) {
+            if (c instanceof JMenuItem item && "Add to Watches".equals(item.getText())) {
+                addWatch = item;
+            }
+        }
+        assertTrue(addWatch != null, "no Add to Watches item");
+        addWatch.doClick();
+        assertEquals(inspector.watched, List.of("b = 2"));
     }
 }

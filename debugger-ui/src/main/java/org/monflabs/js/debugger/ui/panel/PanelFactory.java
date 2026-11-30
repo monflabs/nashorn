@@ -23,7 +23,9 @@ package org.monflabs.js.debugger.ui.panel;
 
 import java.awt.Font;
 import java.util.List;
+import java.util.function.Consumer;
 import javax.swing.JComponent;
+import javax.swing.SwingUtilities;
 import org.monflabs.js.debugger.ui.model.Breakpoint;
 import org.monflabs.js.debugger.ui.model.CallFrame;
 import org.monflabs.js.debugger.ui.model.ConsoleEntry;
@@ -68,6 +70,35 @@ public final class PanelFactory {
         breakpoints = new BreakpointListPanel(new BreakpointActions());
         sidebar = new DebugSidebarPanel(session, callStack, watches, scopes, breakpoints);
         console = new DebugConsolePanel(mono, this::evaluate);
+        source.setInspector(
+                new SourceView.Inspector() {
+                    @Override
+                    public void evaluate(
+                            final String expression, final Consumer<String> whenReady) {
+                        // only while paused: running, a getter would run in the global scope
+                        if (session.pauseState() == null) {
+                            whenReady.accept(null);
+                            return;
+                        }
+                        session.evaluate(expression)
+                                .whenComplete(
+                                        (value, error) ->
+                                                SwingUtilities.invokeLater(
+                                                        () ->
+                                                                whenReady.accept(
+                                                                        error != null
+                                                                                ? null
+                                                                                : (value == null
+                                                                                        ? "undefined"
+                                                                                        : value
+                                                                                                .display()))));
+                    }
+
+                    @Override
+                    public void addWatch(final String expression) {
+                        watches.add(expression);
+                    }
+                });
     }
 
     private void source0(final org.monflabs.js.debugger.ui.model.ScriptInfo script) {

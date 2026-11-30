@@ -57,6 +57,7 @@ final class SourcePanel extends JPanel {
     private final transient Map<String, ScriptInfo> scriptsByUrl = new HashMap<>();
     private final JLabel placeholder = new JLabel("No script open", SwingConstants.CENTER);
     private String currentUrl;
+    private transient SourceView.Inspector inspector;
 
     SourcePanel(final Font font, final boolean dark, final SourceView.BreakpointToggle toggle, final SourceSupplier sources) {
         super(new BorderLayout());
@@ -117,6 +118,7 @@ final class SourcePanel extends JPanel {
             SourceView view = views.get(url);
             if (view == null) {
                 view = new SourceView(url, source, font, dark, toggle);
+                view.setInspector(inspector);
                 views.put(url, view);
             }
             final SourceView created = view;
@@ -144,6 +146,7 @@ final class SourcePanel extends JPanel {
 
     /** Shows the execution arrow on a url's line, opening the script if needed. */
     void showExecutionLine(final String url, final int line) {
+        forgetHovers();
         withView(url, view -> {
             swapTo(url, view);
             view.setExecutionLine(line);
@@ -152,8 +155,27 @@ final class SourcePanel extends JPanel {
 
     /** Clears the execution arrow from every open view. */
     void clearExecutionLine() {
+        forgetHovers();
         for (final SourceView view : views.values()) {
             view.clearExecutionLine();
+        }
+    }
+
+    /**
+     * Sets what the views ask of the debugger: the value of a variable under the mouse, and a
+     * selection to watch.
+     */
+    void setInspector(final SourceView.Inspector inspector) {
+        this.inspector = inspector;
+        for (final SourceView view : views.values()) {
+            view.setInspector(inspector);
+        }
+    }
+
+    // a pause began or ended: a value shown under the mouse is of a former one
+    private void forgetHovers() {
+        for (final SourceView view : views.values()) {
+            view.forgetHover();
         }
     }
 

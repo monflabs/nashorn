@@ -97,12 +97,27 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
     private JComponent center() {
         final JSplitPane top = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, panels.navigator(),
                 new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, panels.source(), panels.sidebar()));
-        ((JSplitPane)top.getRightComponent()).setResizeWeight(1.0);
-        ((JSplitPane)top.getRightComponent()).setDividerLocation(560);
+        final JSplitPane inner = (JSplitPane) top.getRightComponent();
+        // a resize goes to the source
+        inner.setResizeWeight(1.0);
         top.setResizeWeight(0.0);
-        top.setDividerLocation(200);
-        panels.navigator().setMinimumSize(new Dimension(120, 0));
-        panels.sidebar().setMinimumSize(new Dimension(220, 0));
+        panels.navigator().setMinimumSize(new Dimension(NAVIGATOR_MIN, 0));
+        panels.sidebar().setMinimumSize(new Dimension(SIDEBAR_MIN, 0));
+        // the columns start at their shares of the width, once the panel has one
+        top.addComponentListener(
+                new ComponentAdapter() {
+                    @Override
+                    public void componentResized(final ComponentEvent e) {
+                        if (top.getWidth() > 0) {
+                            top.removeComponentListener(this);
+                            final int[] dividers =
+                                    columnDividers(top.getWidth(), top.getDividerSize());
+                            top.setDividerLocation(dividers[0]);
+                            inner.setDividerLocation(dividers[1]);
+                        }
+                    }
+                });
+
 
         final JSplitPane outer = new JSplitPane(JSplitPane.VERTICAL_SPLIT, top, panels.console());
         outer.setResizeWeight(1.0 - CONSOLE_SHARE);
@@ -118,6 +133,26 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
             }
         });
         return outer;
+    }
+
+    /**
+     * The shares of the width that the scripts and the sidebar start with; the source has the rest.
+     */
+    static final double NAVIGATOR_SHARE = 0.15;
+
+    static final double SIDEBAR_SHARE = 0.25;
+    static final int NAVIGATOR_MIN = 120;
+    static final int SIDEBAR_MIN = 220;
+
+    /**
+     * Where the two column dividers go for a width: the scripts' divider in the outer split, then
+     * the sidebar's in the inner one, which starts after the first divider.
+     */
+    static int[] columnDividers(final int width, final int dividerSize) {
+        final int navigator = Math.max(NAVIGATOR_MIN, (int) Math.round(width * NAVIGATOR_SHARE));
+        final int sidebar = Math.max(SIDEBAR_MIN, (int) Math.round(width * SIDEBAR_SHARE));
+        final int innerWidth = width - navigator - dividerSize;
+        return new int[] {navigator, Math.max(0, innerWidth - sidebar - dividerSize)};
     }
 
     /** The share of the debugger's height that the console starts with. */

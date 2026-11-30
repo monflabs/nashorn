@@ -23,9 +23,17 @@ package org.monflabs.js.debugger.ui.panel;
 
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.Point;
+import java.awt.event.MouseEvent;
 import java.io.InputStream;
 import java.util.List;
+import java.util.function.Consumer;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
+import javax.swing.ToolTipManager;
+import javax.swing.event.PopupMenuEvent;
+import javax.swing.event.PopupMenuListener;
 import java.awt.BorderLayout;
 import javax.swing.text.BadLocationException;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
@@ -49,6 +57,23 @@ import org.monflabs.js.debugger.ui.model.Breakpoint;
 final class SourceView extends JPanel {
     private static final long serialVersionUID = 1L;
 
+    /** What the view asks of the paused debugger: the values under the mouse, and new watches. */
+    interface Inspector {
+        /**
+         * Evaluates an expression in the selected frame of the pause.
+         *
+         * @param expression the expression
+         * @param whenReady receives its value as shown, or null when there is none (not paused, or
+         *     the expression failed), on the ui thread
+         */
+        void evaluate(String expression, Consumer<String> whenReady);
+
+        /**
+         * @param expression an expression to watch
+         */
+        void addWatch(String expression);
+    }
+
     /** Told when the user toggles a breakpoint on a line. */
     interface BreakpointToggle {
         /** @param url the script url @param line the line, zero based */
@@ -65,6 +90,13 @@ final class SourceView extends JPanel {
     private final transient java.util.Set<Integer> breakpointLines = new java.util.HashSet<>();
     private transient GutterIconInfo executionIcon;
     private transient Object executionHighlight;
+    private transient Inspector inspector;
+
+    /** The expression under the mouse, and its value once evaluated (null until then). */
+    private String hoverExpression;
+
+    private String hoverValue;
+    private int hoverRequest;
 
     SourceView(final String url, final String source, final Font font, final boolean dark, final BreakpointToggle toggle) {
         super(new BorderLayout());
@@ -74,7 +106,19 @@ final class SourceView extends JPanel {
         // paused line stands out while its text stays readable
         this.highlightColor = dark ? new Color(0x4A, 0x90, 0xE2, 110) : new Color(0xFF, 0xEB, 0x8C, 160);
 
-        area = new RSyntaxTextArea();
+        // a value tooltip over a variable, as in Chrome, while paused. The text area's own tips
+        // (its parsers' notices, none here) are cached per point on macOS, which would keep the
+        // empty answer given while the value was being evaluated
+        area =
+                new RSyntaxTextArea() {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public String getToolTipText(final MouseEvent e) {
+                        return hoverTooltip(e);
+                    }
+                };
+        ToolTipManager.sharedInstance().registerComponent(area);
         area.setSyntaxEditingStyle(SyntaxConstants.SYNTAX_STYLE_JAVASCRIPT);
         area.setCodeFoldingEnabled(true);
         area.setBracketMatchingEnabled(true);
@@ -108,7 +152,206 @@ final class SourceView extends JPanel {
             }
         });
         add(scroll, BorderLayout.CENTER);
+
+        // the selection, added to the watches from the context menu
+        final JPopupMenu menu = area.getPopupMenu();
+        if (menu != null) {
+            final JMenuItem addWatch = new JMenuItem("Add to Watches");
+            addWatch.addActionListener(
+                    e -> {
+                        final String selected = selectedExpression();
+                        if (selected != null && inspector != null) {
+                            inspector.addWatch(selected);
+                        }
+                    });
+            menu.insert(addWatch, 0);
+            menu.insert(new JPopupMenu.Separator(), 1);
+            menu.addPopupMenuListener(
+                    new PopupMenuListener() {
+                        @Override
+                        public void popupMenuWillBecomeVisible(final PopupMenuEvent e) {
+                            addWatch.setEnabled(inspector != null && selectedExpression() != null);
+                        }
+
+                        @Override
+                        public void popupMenuWillBecomeInvisible(final PopupMenuEvent e) {
+                            // nothing
+                        }
+
+                        @Override
+                        public void popupMenuCanceled(final PopupMenuEvent e) {
+                            // nothing
+                        }
+                    });
+        }
     }
+
+    /** Sets what the view asks of the debugger; without one, no tooltip and no watch to add. */
+    void setInspector(final Inspector inspector) {
+        this.inspector = inspector;
+    }
+
+    /** Forgets the value under the mouse: the pause it was of is over. */
+    void forgetHover() {
+        hoverExpression = null;
+        hoverValue = null;
+        hoverRequest++;
+    }
+
+    /** The selected text as an expression to watch, or null when there is none. */
+    String selectedExpression() {
+        final String selected = area.getSelectedText();
+        if (selected == null) {
+            return null;
+        }
+        final String trimmed = selected.strip();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String hoverTooltip(final MouseEvent e) {
+        if (inspector == null) {
+            return null;
+        }
+        final String expression = expressionAt(e.getPoint());
+        if (expression == null) {
+            return null;
+        }
+        if (expression.equals(hoverExpression)) {
+            return hoverValue == null ? null : expression + ": " + hoverValue;
+        }
+        hoverExpression = expression;
+        hoverValue = null;
+        final int request = ++hoverRequest;
+        final Point point = e.getPoint();
+        inspector.evaluate(
+                expression,
+                value -> {
+                    if (request != hoverRequest || value == null) {
+                        return;
+                    }
+                    hoverValue = value;
+                    // asks again, now that the value is here: the tooltip shows it
+                    ToolTipManager.sharedInstance()
+                            .mouseMoved(
+                                    new MouseEvent(
+                                            area,
+                                            MouseEvent.MOUSE_MOVED,
+                                            System.currentTimeMillis(),
+                                            0,
+                                            point.x,
+                                            point.y,
+                                            0,
+                                            false));
+                });
+        return null;
+    }
+
+    /** The expression under a point of the text: an identifier, with the members before it. */
+    String expressionAt(final Point point) {
+        final int offset = area.viewToModel2D(point);
+        if (offset < 0) {
+            return null;
+        }
+        try {
+            final int line = area.getLineOfOffset(offset);
+            final int lineStart = area.getLineStartOffset(line);
+            final int lineEnd = area.getLineEndOffset(line);
+            final String text = area.getText(lineStart, lineEnd - lineStart);
+            // the point must be over the text of the line, not past its end
+            final java.awt.geom.Rectangle2D at = area.modelToView2D(offset);
+            if (at == null || point.x > at.getX() + at.getWidth() + area.getFont().getSize()) {
+                return null;
+            }
+            return expressionAt(text, offset - lineStart);
+        } catch (BadLocationException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * The expression at an index of a line of source: the identifier there, with the member
+     * accesses before it ({@code a.b} for the {@code b} of {@code a.b.c}), or null when the index
+     * is not on an identifier (a keyword other than {@code this}, a number, an operator).
+     */
+    static String expressionAt(final String line, final int index) {
+        int start = index;
+        int end = index;
+        while (end < line.length() && isIdentifierPart(line.charAt(end))) {
+            end++;
+        }
+        while (start > 0 && isIdentifierPart(line.charAt(start - 1))) {
+            start--;
+        }
+        if (start == end || !Character.isJavaIdentifierStart(line.charAt(start))) {
+            return null;
+        }
+        final String name = line.substring(start, end);
+        if (KEYWORDS.contains(name)) {
+            return null;
+        }
+        // the member accesses before it: a.b.c, not a?.b or a[0].b
+        int from = start;
+        while (from > 1 && line.charAt(from - 1) == '.' && line.charAt(from - 2) != '.') {
+            int before = from - 1;
+            while (before > 0 && isIdentifierPart(line.charAt(before - 1))) {
+                before--;
+            }
+            if (before == from - 1 || !Character.isJavaIdentifierStart(line.charAt(before))) {
+                break;
+            }
+            from = before;
+        }
+        return line.substring(from, end);
+    }
+
+    private static boolean isIdentifierPart(final char c) {
+        return Character.isJavaIdentifierPart(c) && c != '\u0000';
+    }
+
+    /**
+     * The reserved words, which name no variable ({@code this}, which has a value, is not one; nor
+     * are the contextual ones, {@code of} or {@code get}, which can be names).
+     */
+    private static final java.util.Set<String> KEYWORDS =
+            java.util.Set.of(
+                    "await",
+                    "break",
+                    "case",
+                    "catch",
+                    "class",
+                    "const",
+                    "continue",
+                    "debugger",
+                    "default",
+                    "delete",
+                    "do",
+                    "else",
+                    "export",
+                    "extends",
+                    "false",
+                    "finally",
+                    "for",
+                    "function",
+                    "if",
+                    "import",
+                    "in",
+                    "instanceof",
+                    "let",
+                    "new",
+                    "null",
+                    "return",
+                    "static",
+                    "super",
+                    "switch",
+                    "throw",
+                    "true",
+                    "try",
+                    "typeof",
+                    "var",
+                    "void",
+                    "while",
+                    "with",
+                    "yield");
 
     /** The url this view shows. */
     String url() {
