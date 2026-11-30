@@ -3,6 +3,8 @@ OpenJDK Nashorn Changelog
 
 Unreleased
 ----------
+`   ` `           ` **Playground: the Documentation button.** The browser playground's link to the documentation was an element of the page laid over its top right corner, above the playground's own windows: it hid the controls of the debugger window's title bar. The link is gone; a **Documentation** button at the right end of the toolbar opens the documentation, in a new tab of the browser (`PlaygroundCheerpJ.openDocumentation`, implemented by the page) or, for the desktop application, in the system's browser (`PlaygroundFrame.onDocumentation` sets how).
+
 `   ` `           ` **Debugger: the panes and the window.** In the debugger panel (`debugger-ui`), a watch's value opens to its properties, like an object of the Scope pane (it was one line, `items: Array(2)`), the two panes sharing their tree (`PropertyTree`); the Scope pane opens the innermost scope of the frame, as Chrome does; the console starts at a seventh of the debugger's height. The playground opens the debugger window at 90% of its width and 7/9 of its height, centered on it.
 
 `   ` `           ` **Debugger: stepping through modules, and the scopes of a paused frame.** Bugs that stopped stepping at the end of the first module of a graph, or showed a module or a script's scopes wrong.

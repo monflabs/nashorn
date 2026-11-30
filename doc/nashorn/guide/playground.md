@@ -35,7 +35,9 @@ java -jar playground/target/nashorn-playground-2026.0.0-all.jar
 The **[Playground in the browser](../playground/index.html ':ignore')** link in this site's sidebar
 runs the same application in the page, through [CheerpJ](https://cheerpj.com) — no Java to
 install. It opens in the mode, light or dark, the site is showing. Expect a slow first start: it
-downloads a Java runtime compiled to WebAssembly.
+downloads a Java runtime compiled to WebAssembly. The **Documentation** button at the right end of
+the toolbar opens this site, in a new tab there and in the system's browser for the desktop
+application.
 
 ## The samples
 

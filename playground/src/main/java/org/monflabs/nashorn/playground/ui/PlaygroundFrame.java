@@ -89,6 +89,8 @@ public final class PlaygroundFrame extends JFrame {
     private final JCheckBox preserve = new JCheckBox("Preserve console", false);
     private final JButton debugButton = new JButton("Debug");
     private final JButton externalDebugButton = new JButton("External Debugger");
+    private final JButton docsButton = new JButton("Documentation");
+    private transient Runnable openDocumentation = PlaygroundFrame::browseDocumentation;
     private final JLabel debugInfo = new JLabel(" ");
     private final JButton inspectLink = new JButton("<html><u>open chrome://inspect</u></html>");
     private final Timer autoRunTimer = new Timer(500, e -> run());
@@ -231,6 +233,10 @@ public final class PlaygroundFrame extends JFrame {
         bar.add(Box.createHorizontalGlue());
         bar.add(debugButton);
         bar.add(externalDebugButton);
+        bar.addSeparator();
+        docsButton.setToolTipText("Opens the documentation of Nashorn in a browser");
+        docsButton.addActionListener(e -> openDocumentation.run());
+        bar.add(docsButton);
         final JPanel north = new JPanel(new BorderLayout());
         north.add(bar, BorderLayout.CENTER);
         final JPanel info = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
@@ -539,6 +545,33 @@ public final class PlaygroundFrame extends JFrame {
      * not an OS-registered scheme, so the browser is started with the URL as
      * an argument, per platform, first candidate that starts winning.
      */
+    /** The documentation site, which the Documentation button opens. */
+    public static final String DOCUMENTATION = "https://monflabs.github.io/nashorn/";
+
+    /**
+     * Sets how the Documentation button opens the documentation, for a host where the system
+     * browser is not reachable from Java: by default, {@link #DOCUMENTATION} in the system browser.
+     *
+     * @param open what opens it
+     */
+    public void onDocumentation(final Runnable open) {
+        openDocumentation = open;
+    }
+
+    private static void browseDocumentation() {
+        try {
+            if (java.awt.Desktop.isDesktopSupported()
+                    && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.BROWSE)) {
+                java.awt.Desktop.getDesktop().browse(java.net.URI.create(DOCUMENTATION));
+                return;
+            }
+        } catch (final IOException | RuntimeException e) {
+            // said below
+        }
+        JOptionPane.showMessageDialog(null, "The documentation is at " + DOCUMENTATION, "Documentation",
+                JOptionPane.INFORMATION_MESSAGE);
+    }
+
     private void openChromeInspect() {
         final String url = "chrome://inspect/#devices";
         final String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);

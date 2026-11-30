@@ -22,7 +22,9 @@
 package org.monflabs.nashorn.playground.cheerpj;
 
 import javax.swing.JFrame;
+import javax.swing.JOptionPane;
 import org.monflabs.nashorn.playground.Playground;
+import org.monflabs.nashorn.playground.ui.PlaygroundFrame;
 
 /**
  * The playground as CheerpJ runs it in a web page: the desktop application,
@@ -41,6 +43,22 @@ public final class PlaygroundCheerpJ {
         Playground.open(args, frame -> {
             frame.setUndecorated(true);
             frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
+            // the page opens the documentation site in a browser tab of its own
+            frame.onDocumentation(() -> {
+                if (openDocumentation() == 0) {
+                    JOptionPane.showMessageDialog(frame,
+                            "The browser blocked the new tab: the documentation is at " + PlaygroundFrame.DOCUMENTATION,
+                            "Documentation", JOptionPane.INFORMATION_MESSAGE);
+                }
+            });
         });
     }
+
+    /**
+     * Opens the documentation site in a new tab. Implemented in JavaScript by the page
+     * (doc/nashorn/playground/index.html).
+     *
+     * @return 1 when the tab opened, 0 when the browser blocked it
+     */
+    static native int openDocumentation();
 }
