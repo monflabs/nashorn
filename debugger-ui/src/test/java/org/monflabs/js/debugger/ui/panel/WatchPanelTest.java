@@ -125,4 +125,16 @@ public class WatchPanelTest {
         f.panel.setError("nope", "(unavailable)");
         assertEquals(f.panel.rows(), List.of("nope: (unavailable)"));
     }
+
+    @Test
+    public void detachingDropsTheValuesButNotTheExpressions() {
+        final Fixture f = new Fixture();
+        f.panel.add("items");
+        f.panel.setValue("items", new RemoteValue("object", "array", "Array", "Array(1)", null, null, "obj-1"));
+        f.panel.clearValues();
+        f.panel.forgetValues();
+        assertEquals(f.panel.rows(), List.of("items"));
+        assertEquals(f.panel.isCurrent(), true);
+        assertEquals(f.panel.expressions(), List.of("items"));
+    }
 }

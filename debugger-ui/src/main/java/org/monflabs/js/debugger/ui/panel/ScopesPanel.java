@@ -82,6 +82,15 @@ final class ScopesPanel extends JPanel {
         tree.setStale(true);
     }
 
+    /**
+     * Empties the pane (detach). What was open is still remembered, for the next connection's
+     * scopes.
+     */
+    void reset() {
+        tree.setStale(false);
+        tree.setRows(List.of());
+    }
+
     /** The labels of the shown rows, scopes and their opened properties, for the tests. */
     List<String> rows() {
         return tree.rows();

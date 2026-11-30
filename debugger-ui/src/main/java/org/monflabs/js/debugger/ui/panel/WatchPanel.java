@@ -197,6 +197,13 @@ final class WatchPanel extends JPanel {
         tree.setStale(true);
     }
 
+    /** Drops the values (detach), keeping the expressions, to evaluate at the next pause. */
+    void forgetValues() {
+        values.clear();
+        tree.setStale(false);
+        rebuild();
+    }
+
     private void rebuild() {
         final List<PropertyTree.Row> rows = new ArrayList<>();
         for (final String expr : expressions) {

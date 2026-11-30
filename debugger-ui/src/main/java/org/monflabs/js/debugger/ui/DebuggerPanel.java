@@ -213,6 +213,7 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
             case DETACHED -> {
                 panels.setControlsPaused(false);
                 panels.clearExecutionLine();
+                panels.clearDetached();
             }
             default -> { }
             }

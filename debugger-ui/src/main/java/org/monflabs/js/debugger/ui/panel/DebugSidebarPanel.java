@@ -174,6 +174,13 @@ final class DebugSidebarPanel extends JPanel {
         watches.clearValues();
     }
 
+    /** Empties the paused state (detach): nothing of the former connection stays shown. */
+    void clearDetached() {
+        callStack.clear();
+        scopes.reset();
+        watches.forgetValues();
+    }
+
     CallStackPanel callStack() {
         return callStack;
     }
