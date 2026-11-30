@@ -249,6 +249,14 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
         }
 
         @Override
+        public void watchesChanged(final List<String> watches) {
+            // a watch added while paused shows its value now, not at the next pause
+            if (session.pauseState() != null) {
+                evaluateWatches();
+            }
+        }
+
+        @Override
         public void breakpointsChanged(final List<Breakpoint> breakpoints) {
             panels.setBreakpoints(breakpoints);
         }

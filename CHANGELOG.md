@@ -3,6 +3,8 @@ OpenJDK Nashorn Changelog
 
 Unreleased
 ----------
+`   ` `           ` **Debugger: the Watch pane.** In the debugger panel (`debugger-ui`), a watch added while paused showed only its expression until the next pause; it is now evaluated at once (`DebugSession.SessionListener` has `watchesChanged()`). A right-click removed a watch at once, and a right-click below the last row removed the last one; it now opens a menu, as in the breakpoint list: Edit and Remove on a row, Add and Remove all anywhere.
+
 `   ` `           ` **Debugger: attaching again, and the playground's Stop.** Bugs that left a debugger unable to attach again, or ended a run that nobody stopped.
 
 * **The WebSocket server.** A client that dropped its socket without a WebSocket close left its connection open for the server, which refused every later client with "Another client is already attached" until it was restarted. And a client that attached right after closing could be refused, the server having answered the close before it marked the connection closed. A new client now waits up to 2 seconds for the previous session to end; a second client while the first is attached is refused as before.

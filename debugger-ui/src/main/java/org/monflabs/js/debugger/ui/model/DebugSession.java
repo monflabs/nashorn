@@ -88,6 +88,8 @@ public final class DebugSession {
         default void breakpointsChanged(List<Breakpoint> breakpoints) { }
         /** A console line arrived. @param entry the line */
         default void consoleEntry(ConsoleEntry entry) { }
+        /** A watch expression was added or removed. @param watches the current expressions */
+        default void watchesChanged(List<String> watches) { }
         /** The connection ended. @param reason why */
         default void connectionClosed(String reason) { }
     }
@@ -548,12 +550,22 @@ public final class DebugSession {
     public void addWatch(final String expression) {
         if (!watches.contains(expression)) {
             watches.add(expression);
+            fireWatchesChanged();
         }
     }
 
     /** Removes a watch expression. @param expression the expression */
     public void removeWatch(final String expression) {
-        watches.remove(expression);
+        if (watches.remove(expression)) {
+            fireWatchesChanged();
+        }
+    }
+
+    private void fireWatchesChanged() {
+        final List<String> current = watches();
+        for (final SessionListener l : listeners) {
+            l.watchesChanged(current);
+        }
     }
 
     /** The current watch expressions, in order. @return the expressions */

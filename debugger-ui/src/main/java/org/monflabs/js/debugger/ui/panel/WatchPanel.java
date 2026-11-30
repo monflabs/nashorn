@@ -24,6 +24,8 @@ package org.monflabs.js.debugger.ui.panel;
 import java.awt.BorderLayout;
 import java.awt.Insets;
 import java.awt.Component;
+import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.LinkedHashMap;
@@ -34,14 +36,16 @@ import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JList;
+import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 
 /**
  * Watch expressions, re-evaluated at every pause, like Chrome's Watch pane.
- * Add with the {@code +} in the section title, remove by right-clicking a row;
- * each row shows the expression and its latest value.
+ * Add with the {@code +} in the section title; a context menu adds, edits and
+ * removes them. Each row shows the expression and its latest value.
  */
 final class WatchPanel extends JPanel {
     private static final long serialVersionUID = 1L;
@@ -61,25 +65,19 @@ final class WatchPanel extends JPanel {
         list.addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(final MouseEvent e) {
-                maybeRemove(e);
+                maybePopup(e);
             }
 
             @Override
             public void mouseReleased(final MouseEvent e) {
-                maybeRemove(e);
+                maybePopup(e);
             }
         });
 
         addButton.setToolTipText("Add a watch expression");
         addButton.setMargin(new Insets(0, 5, 0, 5));
         addButton.setFocusable(false);
-        addButton.addActionListener(a -> {
-            final String expr = JOptionPane.showInputDialog(this, "Expression to watch:");
-            if (expr != null && !expr.isEmpty()) {
-                addExpression(expr);
-                onAdd.accept(expr);
-            }
-        });
+        addButton.addActionListener(a -> promptAdd());
         add(new JScrollPane(list), BorderLayout.CENTER);
     }
 
@@ -88,23 +86,80 @@ final class WatchPanel extends JPanel {
         return addButton;
     }
 
-    private void maybeRemove(final MouseEvent e) {
-        if (!e.isPopupTrigger()) {
-            return;
+    private void promptAdd() {
+        final String expr = JOptionPane.showInputDialog(this, "Expression to watch:");
+        if (expr != null && !expr.isEmpty()) {
+            add(expr);
         }
-        final int index = list.locationToIndex(e.getPoint());
+    }
+
+    private void maybePopup(final MouseEvent e) {
+        if (e.isPopupTrigger()) {
+            menuAt(e.getPoint()).show(list, e.getX(), e.getY());
+        }
+    }
+
+    /** The context menu for a click at {@code point}: row actions only on a row. */
+    JPopupMenu menuAt(final Point point) {
+        final JPopupMenu menu = new JPopupMenu();
+        final int index = rowAt(point);
         if (index >= 0) {
+            list.setSelectedIndex(index);
             final String expr = model.get(index);
-            model.remove(index);
+            final JMenuItem edit = new JMenuItem("Edit…");
+            edit.addActionListener(a -> {
+                final String entered = JOptionPane.showInputDialog(this, "Expression to watch:", expr);
+                if (entered != null && !entered.isEmpty()) {
+                    replace(expr, entered);
+                }
+            });
+            menu.add(edit);
+            final JMenuItem remove = new JMenuItem("Remove");
+            remove.addActionListener(a -> remove(expr));
+            menu.add(remove);
+            menu.addSeparator();
+        }
+        final JMenuItem add = new JMenuItem("Add…");
+        add.addActionListener(a -> promptAdd());
+        menu.add(add);
+        final JMenuItem removeAll = new JMenuItem("Remove all");
+        removeAll.addActionListener(a -> expressions().forEach(this::remove));
+        removeAll.setEnabled(!model.isEmpty());
+        menu.add(removeAll);
+        return menu;
+    }
+
+    // locationToIndex answers the nearest row, even for a click below the last one
+    private int rowAt(final Point point) {
+        final int index = list.locationToIndex(point);
+        final Rectangle bounds = index < 0 ? null : list.getCellBounds(index, index);
+        return bounds != null && bounds.contains(point) ? index : -1;
+    }
+
+    /** Adds a watch, unless already watched. */
+    void add(final String expr) {
+        if (!contains(expr)) {
+            model.addElement(expr);
+            onAdd.accept(expr);
+        }
+    }
+
+    /** Removes a watch. */
+    void remove(final String expr) {
+        if (model.removeElement(expr)) {
             values.remove(expr);
             onRemove.accept(expr);
         }
     }
 
-    private void addExpression(final String expr) {
-        if (!contains(expr)) {
-            model.addElement(expr);
+    private void replace(final String expr, final String entered) {
+        if (entered.equals(expr) || contains(entered)) {
+            return;
         }
+        final int index = model.indexOf(expr);
+        remove(expr);
+        model.add(index, entered);
+        onAdd.accept(entered);
     }
 
     private boolean contains(final String expr) {

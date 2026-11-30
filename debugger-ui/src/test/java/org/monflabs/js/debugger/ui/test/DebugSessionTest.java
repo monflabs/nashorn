@@ -93,6 +93,7 @@ public class DebugSessionTest {
         volatile DebugSession.State state = DebugSession.State.DETACHED;
 
         volatile int cleared;
+        volatile List<String> watches = List.of();
 
         @Override public void stateChanged(final DebugSession.State s) { state = s; }
         @Override public void scriptAdded(final ScriptInfo s) { scripts.add(s); }
@@ -101,6 +102,7 @@ public class DebugSessionTest {
         @Override public void resumed() { resumeCount++; lastPause = null; }
         @Override public void breakpointsChanged(final List<Breakpoint> b) { breakpoints = b; }
         @Override public void consoleEntry(final ConsoleEntry e) { console.add(e); }
+        @Override public void watchesChanged(final List<String> w) { watches = w; }
         @Override public void connectionClosed(final String r) { closedReason = r; }
     }
 
@@ -464,7 +466,9 @@ public class DebugSessionTest {
         session.addWatch("c");
         session.addWatch("a + b");   // duplicate ignored
         assertEquals(session.watches(), List.of("a + b", "c"));
+        assertEquals(recorder.watches, List.of("a + b", "c"));
         session.removeWatch("c");
         assertEquals(session.watches(), List.of("a + b"));
+        assertEquals(recorder.watches, List.of("a + b"));
     }
 }
