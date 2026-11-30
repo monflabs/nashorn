@@ -44,7 +44,8 @@ import org.monflabs.js.debugger.ui.model.RemoteValue;
 /**
  * Watch expressions, re-evaluated at every pause, like Chrome's Watch pane. Add with the {@code +}
  * in the section title; a context menu adds, edits and removes them. Each row shows the expression
- * and its latest value, which opens like an object of the Scope pane.
+ * and its latest value, which opens like an object of the Scope pane; a new value is merged into
+ * the tree, which keeps open what was open.
  */
 final class WatchPanel extends JPanel {
     private static final long serialVersionUID = 1L;
@@ -177,32 +178,38 @@ final class WatchPanel extends JPanel {
     /** Sets a watch's value. */
     void setValue(final String expr, final RemoteValue value) {
         values.put(expr, value == null ? RemoteValue.UNDEFINED : value);
+        tree.setStale(false);
         rebuild();
     }
 
     /** Sets a watch that could not be evaluated. */
     void setError(final String expr, final String message) {
         values.put(expr, message);
+        tree.setStale(false);
         rebuild();
     }
 
-    /** Clears the shown values (resume/detach), keeping the expressions. */
+    /**
+     * Shows the values as stale (resume), keeping them, greyed, until the next pause merges its
+     * own: what was open stays open.
+     */
     void clearValues() {
-        values.clear();
-        rebuild();
+        tree.setStale(true);
     }
 
     private void rebuild() {
-        tree.root.removeAllChildren();
+        final List<PropertyTree.Row> rows = new ArrayList<>();
         for (final String expr : expressions) {
             final Object value = values.get(expr);
             if (value instanceof RemoteValue remote) {
-                tree.root.add(PropertyTree.node(expr + ": " + remote.display(), remote));
+                rows.add(new PropertyTree.Row(expr, expr + ": " + remote.display(), remote));
             } else {
-                tree.root.add(PropertyTree.node(value == null ? expr : expr + ": " + value, null));
+                rows.add(
+                        new PropertyTree.Row(
+                                expr, value == null ? expr : expr + ": " + value, null));
             }
         }
-        tree.model.reload();
+        tree.setRows(rows);
     }
 
     /** The current expressions, in order. */
@@ -218,5 +225,10 @@ final class WatchPanel extends JPanel {
     /** The bounds of a shown row, for the tests. */
     java.awt.Rectangle rowBounds(final int row) {
         return tree.tree.getRowBounds(row);
+    }
+
+    /** Whether the values are shown as current, for the tests. */
+    boolean isCurrent() {
+        return tree.tree.isEnabled();
     }
 }

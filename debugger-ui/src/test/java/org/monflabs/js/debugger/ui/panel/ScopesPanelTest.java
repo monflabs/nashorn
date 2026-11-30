@@ -47,6 +47,15 @@ public class ScopesPanelTest {
         final List<String> fetched = new ArrayList<>();
         final ScopesPanel panel = new ScopesPanel((objectId, whenReady) -> {
             fetched.add(objectId);
+            if (objectId.startsWith("local-")) {
+                // a step: local-N holds o, an object o-N holding v = N
+                whenReady.accept(List.of(new PropertyEntry("o", object("o-" + objectId.substring(6)), true, true, false)));
+                return;
+            }
+            if (objectId.startsWith("o-")) {
+                whenReady.accept(List.of(number("v", Integer.parseInt(objectId.substring(2)))));
+                return;
+            }
             whenReady.accept("script".equals(objectId) ? List.of(number("top", 2), number("c", 3)) : List.of(number("x", 1)));
         });
     }
@@ -69,5 +78,21 @@ public class ScopesPanelTest {
         f.panel.setFrame(frame(new Scope("global", "global", object("global"))));
         assertEquals(f.fetched, List.of());
         assertEquals(f.panel.rows(), List.of("Global: global"));
+    }
+
+    @Test
+    public void aStepKeepsWhatWasOpen() {
+        final Fixture f = new Fixture();
+        f.panel.setFrame(frame(new Scope("local", "f", object("local-1"))));
+        assertEquals(f.panel.rows(), List.of("Local: f", "o: Object"));
+        f.panel.expandRow(1);
+        assertEquals(f.panel.rows(), List.of("Local: f", "o: Object", "v: 1"));
+        // resume: kept, greyed; the next pause is merged in
+        f.panel.clear();
+        assertEquals(f.panel.isCurrent(), false);
+        assertEquals(f.panel.rows(), List.of("Local: f", "o: Object", "v: 1"));
+        f.panel.setFrame(frame(new Scope("local", "f", object("local-2"))));
+        assertEquals(f.panel.isCurrent(), true);
+        assertEquals(f.panel.rows(), List.of("Local: f", "o: Object", "v: 2"));
     }
 }
