@@ -254,6 +254,17 @@ public final class JobQueue {
     }
 
     /**
+     * Whether the current thread is inside more than one entry into script
+     * from Java: a module body, which the evaluation of its graph runs as one
+     * of several calls, is; a script that {@code eval} runs is not.
+     *
+     * @return true if an enclosing entry is still running
+     */
+    public static boolean isNestedEntry() {
+        return DEPTH.get()[0] > 1;
+    }
+
+    /**
      * Marks the matching exit and reports whether this thread should now drain
      * the job queue: it was the outermost entry <em>and</em> this is not a
      * coroutine worker thread (see {@link #DEPTH}). One ThreadLocal lookup.

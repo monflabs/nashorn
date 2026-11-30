@@ -23,62 +23,68 @@ package org.monflabs.js.debugger.ui.panel;
 
 import java.awt.BorderLayout;
 import java.awt.Insets;
-import java.awt.Component;
 import java.awt.Point;
-import java.awt.Rectangle;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.util.LinkedHashMap;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import javax.swing.DefaultListCellRenderer;
-import javax.swing.DefaultListModel;
 import javax.swing.JButton;
-import javax.swing.JList;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
+import javax.swing.tree.DefaultMutableTreeNode;
+import javax.swing.tree.TreePath;
+import org.monflabs.js.debugger.ui.model.RemoteValue;
 
 /**
- * Watch expressions, re-evaluated at every pause, like Chrome's Watch pane.
- * Add with the {@code +} in the section title; a context menu adds, edits and
- * removes them. Each row shows the expression and its latest value.
+ * Watch expressions, re-evaluated at every pause, like Chrome's Watch pane. Add with the {@code +}
+ * in the section title; a context menu adds, edits and removes them. Each row shows the expression
+ * and its latest value, which opens like an object of the Scope pane.
  */
 final class WatchPanel extends JPanel {
     private static final long serialVersionUID = 1L;
 
     private final transient JButton addButton = new JButton("+");
-    private final DefaultListModel<String> model = new DefaultListModel<>();
-    private final transient JList<String> list = new JList<>(model);
-    private final transient Map<String, String> values = new LinkedHashMap<>();
+    private final transient PropertyTree tree;
+    private final List<String> expressions = new ArrayList<>();
+
+    /** The latest value of each expression: a RemoteValue, or the String of a failure. */
+    private final transient Map<String, Object> values = new HashMap<>();
+
     private final transient Consumer<String> onAdd;
     private final transient Consumer<String> onRemove;
 
-    WatchPanel(final Consumer<String> onAdd, final Consumer<String> onRemove) {
+    WatchPanel(
+            final Consumer<String> onAdd,
+            final Consumer<String> onRemove,
+            final PropertyTree.PropertySupplier properties) {
         super(new BorderLayout());
         this.onAdd = onAdd;
         this.onRemove = onRemove;
-        list.setCellRenderer(new Renderer());
-        list.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mousePressed(final MouseEvent e) {
-                maybePopup(e);
-            }
+        tree = new PropertyTree(properties);
+        tree.tree.addMouseListener(
+                new MouseAdapter() {
+                    @Override
+                    public void mousePressed(final MouseEvent e) {
+                        maybePopup(e);
+                    }
 
-            @Override
-            public void mouseReleased(final MouseEvent e) {
-                maybePopup(e);
-            }
-        });
+                    @Override
+                    public void mouseReleased(final MouseEvent e) {
+                        maybePopup(e);
+                    }
+                });
 
         addButton.setToolTipText("Add a watch expression");
         addButton.setMargin(new Insets(0, 5, 0, 5));
         addButton.setFocusable(false);
         addButton.addActionListener(a -> promptAdd());
-        add(new JScrollPane(list), BorderLayout.CENTER);
+        add(new JScrollPane(tree.tree), BorderLayout.CENTER);
     }
 
     /** The compact add-watch button, for the host to place in the section title. */
@@ -95,24 +101,24 @@ final class WatchPanel extends JPanel {
 
     private void maybePopup(final MouseEvent e) {
         if (e.isPopupTrigger()) {
-            menuAt(e.getPoint()).show(list, e.getX(), e.getY());
+            menuAt(e.getPoint()).show(tree.tree, e.getX(), e.getY());
         }
     }
 
-    /** The context menu for a click at {@code point}: row actions only on a row. */
+    /** The context menu for a click at {@code point}: row actions only on a watch's row. */
     JPopupMenu menuAt(final Point point) {
         final JPopupMenu menu = new JPopupMenu();
-        final int index = rowAt(point);
-        if (index >= 0) {
-            list.setSelectedIndex(index);
-            final String expr = model.get(index);
+        final String expr = expressionAt(point);
+        if (expr != null) {
             final JMenuItem edit = new JMenuItem("Edit…");
-            edit.addActionListener(a -> {
-                final String entered = JOptionPane.showInputDialog(this, "Expression to watch:", expr);
-                if (entered != null && !entered.isEmpty()) {
-                    replace(expr, entered);
-                }
-            });
+            edit.addActionListener(
+                    a -> {
+                        final String entered =
+                                JOptionPane.showInputDialog(this, "Expression to watch:", expr);
+                        if (entered != null && !entered.isEmpty()) {
+                            replace(expr, entered);
+                        }
+                    });
             menu.add(edit);
             final JMenuItem remove = new JMenuItem("Remove");
             remove.addActionListener(a -> remove(expr));
@@ -124,81 +130,93 @@ final class WatchPanel extends JPanel {
         menu.add(add);
         final JMenuItem removeAll = new JMenuItem("Remove all");
         removeAll.addActionListener(a -> expressions().forEach(this::remove));
-        removeAll.setEnabled(!model.isEmpty());
+        removeAll.setEnabled(!expressions.isEmpty());
         menu.add(removeAll);
         return menu;
     }
 
-    // locationToIndex answers the nearest row, even for a click below the last one
-    private int rowAt(final Point point) {
-        final int index = list.locationToIndex(point);
-        final Rectangle bounds = index < 0 ? null : list.getCellBounds(index, index);
-        return bounds != null && bounds.contains(point) ? index : -1;
+    /** The expression of the watch row at a point, or null: a property row is not a watch. */
+    private String expressionAt(final Point point) {
+        final TreePath path = tree.tree.getPathForLocation(point.x, point.y);
+        if (path == null || path.getPathCount() != 2) {
+            return null;
+        }
+        final int index = tree.root.getIndex((DefaultMutableTreeNode) path.getLastPathComponent());
+        return index < 0 ? null : expressions.get(index);
     }
 
     /** Adds a watch, unless already watched. */
     void add(final String expr) {
-        if (!contains(expr)) {
-            model.addElement(expr);
+        if (!expressions.contains(expr)) {
+            expressions.add(expr);
+            rebuild();
             onAdd.accept(expr);
         }
     }
 
     /** Removes a watch. */
     void remove(final String expr) {
-        if (model.removeElement(expr)) {
+        if (expressions.remove(expr)) {
             values.remove(expr);
+            rebuild();
             onRemove.accept(expr);
         }
     }
 
     private void replace(final String expr, final String entered) {
-        if (entered.equals(expr) || contains(entered)) {
+        if (entered.equals(expr) || expressions.contains(entered)) {
             return;
         }
-        final int index = model.indexOf(expr);
+        final int index = expressions.indexOf(expr);
         remove(expr);
-        model.add(index, entered);
+        expressions.add(index, entered);
+        rebuild();
         onAdd.accept(entered);
     }
 
-    private boolean contains(final String expr) {
-        for (int i = 0; i < model.size(); i++) {
-            if (model.get(i).equals(expr)) {
-                return true;
-            }
-        }
-        return false;
+    /** Sets a watch's value. */
+    void setValue(final String expr, final RemoteValue value) {
+        values.put(expr, value == null ? RemoteValue.UNDEFINED : value);
+        rebuild();
     }
 
-    /** Sets a watch's shown value. */
-    void setValue(final String expr, final String value) {
-        values.put(expr, value);
-        list.repaint();
+    /** Sets a watch that could not be evaluated. */
+    void setError(final String expr, final String message) {
+        values.put(expr, message);
+        rebuild();
     }
 
     /** Clears the shown values (resume/detach), keeping the expressions. */
     void clearValues() {
         values.clear();
-        list.repaint();
+        rebuild();
+    }
+
+    private void rebuild() {
+        tree.root.removeAllChildren();
+        for (final String expr : expressions) {
+            final Object value = values.get(expr);
+            if (value instanceof RemoteValue remote) {
+                tree.root.add(PropertyTree.node(expr + ": " + remote.display(), remote));
+            } else {
+                tree.root.add(PropertyTree.node(value == null ? expr : expr + ": " + value, null));
+            }
+        }
+        tree.model.reload();
     }
 
     /** The current expressions, in order. */
     List<String> expressions() {
-        return java.util.Collections.list(model.elements());
+        return List.copyOf(expressions);
     }
 
-    private final class Renderer extends DefaultListCellRenderer {
-        private static final long serialVersionUID = 1L;
+    /** The labels of the shown rows, for the tests. */
+    List<String> rows() {
+        return tree.rows();
+    }
 
-        @Override
-        public Component getListCellRendererComponent(final JList<?> list, final Object value,
-                final int index, final boolean selected, final boolean focus) {
-            super.getListCellRendererComponent(list, value, index, selected, focus);
-            final String expr = String.valueOf(value);
-            final String shown = values.get(expr);
-            setText(shown == null ? expr : expr + ": " + shown);
-            return this;
-        }
+    /** The bounds of a shown row, for the tests. */
+    java.awt.Rectangle rowBounds(final int row) {
+        return tree.tree.getRowBounds(row);
     }
 }

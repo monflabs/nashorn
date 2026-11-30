@@ -114,6 +114,28 @@ public class ModuleLoaderTest {
         assertEquals(e.eval("typeof inModule + ' ' + typeof count"), "undefined undefined");
     }
 
+    @Test
+    public void aModuleKeepsItsLinesWhenCommentsPrecedeItsFirstStatement() {
+        // the body is compiled from a second parse, which once counted its lines
+        // from the first statement's while reading from the start of the source
+        final ScriptEngine e = engine((specifier, referrer) -> Module.source("lines.js",
+                "// a comment\n\nexport let n = 1;\nnull.x;\nexport function later() {}\n"));
+        try {
+            e.eval("import { n } from 'lines.js';");
+            fail("expected the module's TypeError");
+        } catch (final ScriptException expected) {
+            final List<String> frames = new ArrayList<>();
+            for (Throwable t = expected; t != null; t = t.getCause()) {
+                for (final StackTraceElement element : t.getStackTrace()) {
+                    if ("lines.js".equals(element.getFileName())) {
+                        frames.add(element.getFileName() + ":" + element.getLineNumber());
+                    }
+                }
+            }
+            assertEquals(frames, List.of("lines.js:4"));
+        }
+    }
+
     // -- the chain ----------------------------------------------------------------------
 
     @Test

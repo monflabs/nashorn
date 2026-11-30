@@ -27,6 +27,7 @@ import javax.swing.JComponent;
 import org.monflabs.js.debugger.ui.model.Breakpoint;
 import org.monflabs.js.debugger.ui.model.CallFrame;
 import org.monflabs.js.debugger.ui.model.ConsoleEntry;
+import org.monflabs.js.debugger.ui.model.RemoteValue;
 import org.monflabs.js.debugger.ui.model.ScriptInfo;
 import org.monflabs.js.debugger.ui.model.DebugSession;
 
@@ -61,7 +62,8 @@ public final class PanelFactory {
                 session::toggleBreakpoint,
                 (scriptId, whenReady) -> session.scriptSource(scriptId).thenAccept(whenReady));
         callStack = new CallStackPanel(session::selectFrame);
-        watches = new WatchPanel(session::addWatch, session::removeWatch);
+        watches = new WatchPanel(session::addWatch, session::removeWatch,
+                (objectId, whenReady) -> session.properties(objectId).thenAccept(whenReady));
         scopes = new ScopesPanel((objectId, whenReady) -> session.properties(objectId).thenAccept(whenReady));
         breakpoints = new BreakpointListPanel(new BreakpointActions());
         sidebar = new DebugSidebarPanel(session, callStack, watches, scopes, breakpoints);
@@ -159,8 +161,13 @@ public final class PanelFactory {
     }
 
     /** Shows a watch's value. @param expression the expression @param value the value */
-    public void setWatchValue(final String expression, final String value) {
+    public void setWatchValue(final String expression, final RemoteValue value) {
         sidebar.watches().setValue(expression, value);
+    }
+
+    /** Shows a watch that could not be evaluated. @param expression the expression */
+    public void setWatchUnavailable(final String expression) {
+        sidebar.watches().setError(expression, "(unavailable)");
     }
 
     /** Appends a console line. @param entry the entry */

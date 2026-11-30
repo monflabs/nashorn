@@ -102,18 +102,37 @@ public final class DebugLocations extends SimpleNodeVisitor {
             if (expression instanceof BinaryNode binary && binary.isAssignment() && isInternal(binary.lhs())) {
                 // a program's expression statements are lowered to assignments
                 // of the completion value, :return = expr, which stand for the
-                // statement; the resets, :return = void 0, are the compiler's own
-                return !(binary.rhs() instanceof UnaryNode unary && unary.isTokenType(TokenType.VOID));
+                // statement; the resets, :return = void 0, are the compiler's own,
+                // and so is :class = the static elements of the class declared
+                // by the statement before
+                return !(binary.rhs() instanceof UnaryNode unary && unary.isTokenType(TokenType.VOID))
+                        && !isCompilerRequest(binary.rhs());
             }
             return !isInternal(expression);
         }
         if (statement instanceof IfNode ifNode) {
-            return !mentionsInternal(ifNode.getTest());
+            return !mentionsInternal(ifNode.getTest()) && !isCompilerRequest(ifNode.getTest());
         }
         if (statement instanceof ReturnNode ret) {
             return !isInternal(ret.getExpression());
         }
         return true;
+    }
+
+    /**
+     * Whether an expression is a runtime request of the desugaring's own: what
+     * a module runs to instantiate itself (the call that makes its environment,
+     * the guard that ends the first of its two passes), and the running of a
+     * class's static elements.
+     */
+    private static boolean isCompilerRequest(final Expression expression) {
+        if (!(expression instanceof RuntimeNode runtime)) {
+            return false;
+        }
+        return switch (runtime.getRequest()) {
+            case MODULE_SCOPE, MODULE_INSTANTIATING, RUN_STATIC_ELEMENTS -> true;
+            default -> false;
+        };
     }
 
     private static boolean mentionsInternal(final Expression expression) {

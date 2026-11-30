@@ -27,10 +27,12 @@ import java.awt.Component;
 import java.awt.Point;
 import java.util.ArrayList;
 import java.util.List;
-import javax.swing.JList;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
+import javax.swing.JTree;
+import org.monflabs.js.debugger.ui.model.PropertyEntry;
+import org.monflabs.js.debugger.ui.model.RemoteValue;
 import org.testng.annotations.Test;
 
 /** A right-click opens a menu; it never removes a watch by itself. */
@@ -38,12 +40,19 @@ public class WatchPanelTest {
 
     private static final class Fixture {
         final List<String> removed = new ArrayList<>();
-        final WatchPanel panel = new WatchPanel(e -> { }, removed::add);
+        final WatchPanel panel = new WatchPanel(e -> { }, removed::add,
+                (objectId, whenReady) -> whenReady.accept(List.of(new PropertyEntry("0",
+                        new RemoteValue("number", null, null, "1", 1, null, null), true, true, false))));
+
+        JTree tree() {
+            final JTree tree = (JTree) ((JScrollPane) panel.getComponent(0)).getViewport().getView();
+            tree.setSize(200, 400);
+            return tree;
+        }
 
         Point firstRow() {
-            final JList<?> list = (JList<?>) ((JScrollPane) panel.getComponent(0)).getViewport().getView();
-            list.setSize(200, 400);
-            return list.getCellBounds(0, 0).getLocation();
+            tree();
+            return panel.rowBounds(0).getLocation();
         }
     }
 
@@ -97,5 +106,23 @@ public class WatchPanelTest {
         click(f.panel.menuAt(new Point(10, 300)), "Remove all");
         assertEquals(f.removed, List.of("a", "b"));
         assertEquals(f.panel.expressions(), List.of());
+    }
+
+    @Test
+    public void anObjectValueOpensToShowItsProperties() {
+        final Fixture f = new Fixture();
+        f.panel.add("items");
+        f.panel.setValue("items", new RemoteValue("object", "array", "Array", "Array(1)", null, null, "obj-1"));
+        assertEquals(f.panel.rows(), List.of("items: Array(1)"));
+        f.tree().expandRow(0);
+        assertEquals(f.panel.rows(), List.of("items: Array(1)", "0: 1"));
+    }
+
+    @Test
+    public void aValueThatCannotBeEvaluatedIsSaid() {
+        final Fixture f = new Fixture();
+        f.panel.add("nope");
+        f.panel.setError("nope", "(unavailable)");
+        assertEquals(f.panel.rows(), List.of("nope: (unavailable)"));
     }
 }

@@ -345,6 +345,7 @@ public final class ModuleRecord {
             evaluateToPromise();
         } finally {
             if (JobQueue.exitScriptShouldDrain()) {
+                org.monflabs.nashorn.internal.runtime.debugger.DebuggerImpl.entryExited();
                 global.getJobQueue().drain();
                 // outermost module evaluation done - tell any debugger (see
                 // ScriptRuntime.apply for the same call on the script path)

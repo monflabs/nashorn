@@ -122,6 +122,15 @@ public class DebuggerPanelTest {
     }
 
     @Test
+    public void theConsoleStartsAtASeventhOfTheHeight() throws Exception {
+        // a 700 pixels high debugger: a 100 pixels console under a split 680 pixels high
+        assertEquals(onEdtGet(() -> {
+            panel.setSize(1000, 700);
+            return panel.consoleDivider(680);
+        }), Integer.valueOf(580));
+    }
+
+    @Test
     public void thePanelComposes() throws Exception {
         assertNotNull(panel);
         assertTrue(onEdtGet(() -> panel.getComponentCount() > 0));

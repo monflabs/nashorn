@@ -3,6 +3,15 @@ OpenJDK Nashorn Changelog
 
 Unreleased
 ----------
+`   ` `           ` **Debugger: the panes and the window.** In the debugger panel (`debugger-ui`), a watch's value opens to its properties, like an object of the Scope pane (it was one line, `items: Array(2)`), the two panes sharing their tree (`PropertyTree`); the Scope pane opens the innermost scope of the frame, as Chrome does; the console starts at a seventh of the debugger's height. The playground opens the debugger window at 90% of its width and 7/9 of its height, centered on it.
+
+`   ` `           ` **Debugger: stepping through modules, and the scopes of a paused frame.** Bugs that stopped stepping at the end of the first module of a graph, or showed a module or a script's scopes wrong.
+
+* **Stepping across a module graph.** A step ended when the thread's last script frame returned, and the evaluation of a module graph runs each module's body as calls of its own, twice: once to instantiate it, once to evaluate it. Stepping from the first statement stopped in the first module's instantiation, then ran to the end. A step now goes on from one body to the next, and ends when the outermost evaluation does.
+* **What a module runs to instantiate itself** was a stop: the call that makes its environment, and the test that ends the instantiation pass, at the line of the module's first statement. Neither is a stop now, nor the `return` of that pass. And a class declaration was two stops, the class and then its static elements: it is one.
+* **The lines of a module.** A module is compiled from a second parse, which counted its lines from the line of the first statement while reading from the start of the source: in a module whose first lines are comments or blank, every statement before the first function was reported that many lines further down, in a stack trace as well as in the debugger. A breakpoint on `export let count = 0;` never hit, the declaration being on another line.
+* **Scopes.** The script scope of a frame now lists the top-level `let`, `const` and `class` declarations of scripts, before their `var`s and functions (they are in the global's lexical scope, which the view left out), and a write to one reaches its binding. A module's scope showed an import as an accessor, whose value a frontend had to ask for: it shows the value it reads. And it no longer shows `*default*`, the binding a module keeps an unnamed default export in.
+
 `   ` `           ` **Debugger: the Watch pane.** In the debugger panel (`debugger-ui`), a watch added while paused showed only its expression until the next pause; it is now evaluated at once (`DebugSession.SessionListener` has `watchesChanged()`). A right-click removed a watch at once, and a right-click below the last row removed the last one; it now opens a menu, as in the breakpoint list: Edit and Remove on a row, Add and Remove all anywhere.
 
 `   ` `           ` **Debugger: attaching again, and the playground's Stop.** Bugs that left a debugger unable to attach again, or ended a run that nobody stopped.

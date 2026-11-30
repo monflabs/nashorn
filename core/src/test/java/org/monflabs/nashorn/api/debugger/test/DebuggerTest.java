@@ -133,6 +133,17 @@ public class DebuggerTest {
                 ? Integer.valueOf(n.intValue()) : value;
     }
 
+    /** A debugged engine whose imports resolve among the given sources, by name. */
+    private static ScriptEngine modularEngine(final java.util.Map<String, String> files) {
+        return new NashornScriptEngineBuilder().option("--debugger")
+                .moduleLoader((specifier, referrer) -> {
+                    final String name = specifier.replaceFirst("^\\./", "");
+                    final String text = files.get(name);
+                    return text == null ? null : org.monflabs.nashorn.api.modules.Module.source(name, text);
+                })
+                .build();
+    }
+
     private Breakpoint breakpointAt(final String fileName, final int line) {
         return debugger.setBreakpoint(new BreakpointRequest(null, ".*/" + fileName.replace(".", "\\."), null, line, -1, null));
     }
@@ -412,6 +423,98 @@ public class DebuggerTest {
     }
 
     @Test
+    public void stepOverRunsThroughAModuleGraphInEvaluationOrder() throws Exception {
+        final java.util.Map<String, String> files = java.util.Map.of(
+                "counter.js", String.join("\n",
+                        "// counter.js",                                    // 0
+                        "export let count = 0;",                            // 1
+                        "",                                                 // 2
+                        "export function increment() {",                    // 3
+                        "    count += 1;",                                  // 4
+                        "}",                                                // 5
+                        "export default 'the counter module';",             // 6
+                        "var secret = 'module scoped';"),                   // 7
+                "app.js", String.join("\n",
+                        "// app.js",                                        // 0
+                        "import theDefault, { count, increment } from './counter.js';",
+                        "increment();",                                     // 2
+                        "export { count };",                                // 3
+                        "export const first = theDefault;",                 // 4
+                        "export function bump() { increment(); }"));        // 5
+        final ScriptEngine modular = modularEngine(files);
+        final Debugger modularDebugger = Debugger.of(modular);
+        final List<String> stops = new CopyOnWriteArrayList<>();
+        final java.util.concurrent.atomic.AtomicInteger finished = new java.util.concurrent.atomic.AtomicInteger();
+        modularDebugger.addListener(new DebugListener() {
+            @Override public void paused(final PausedEvent event) {
+                final Location l = event.frames().get(0).location();
+                stops.add(l.script().name() + ":" + l.line());
+                new Thread(event::stepOver).start();
+            }
+            @Override public void executionFinished() { finished.incrementAndGet(); }
+        });
+        try {
+            modularDebugger.pauseOnStart();
+            modular.put(ScriptEngine.FILENAME, "main.js");
+            worker.submit(() -> modular.eval(String.join("\n",
+                    "// main.js",                                           // 0
+                    "import { count, first, bump } from './app.js';",      // 1
+                    "",                                                     // 2
+                    "bump();",                                              // 3
+                    "var seen = count + ':' + first;",                      // 4
+                    "export { seen };"))).get(TIMEOUT, TimeUnit.SECONDS);
+            assertEquals(stops, List.of("counter.js:1", "counter.js:6", "counter.js:7",
+                    "app.js:2", "app.js:4", "main.js:3", "main.js:4"),
+                    "one stop per statement, none in a module's instantiation, the step kept across the modules");
+            assertEquals(finished.get(), 1);
+        } finally {
+            modularDebugger.close();
+        }
+    }
+
+    @Test
+    public void exportedLexicalDeclarationsAreBreakableAtTheirLine() throws Exception {
+        final Breakpoint count = breakpointAt("exports.js", 2);
+        final Breakpoint fixed = breakpointAt("exports.js", 3);
+        final Future<Object> result = run("exports.js",
+                "// a module whose first line is a comment",               // 0
+                "",                                                         // 1
+                "export let count = 1;",                                    // 2
+                "export const fixed = 2;",                                  // 3
+                "export function sum() { return count + fixed; }",          // 4
+                "var total = sum();");                                      // 5
+        PausedEvent event = awaitPause();
+        assertEquals(event.reason(), PauseReason.BREAKPOINT);
+        assertEquals(event.hitBreakpoints(), List.of(count.id()));
+        assertEquals(event.frames().get(0).location().line(), 2);
+        event.resume();
+        event = awaitPause();
+        assertEquals(event.hitBreakpoints(), List.of(fixed.id()));
+        event.resume();
+        await(result);
+        final DebugScript script = parsed.stream().filter(s -> s.name().equals("exports.js")).findFirst().orElseThrow();
+        final List<String> positions = new ArrayList<>();
+        for (final Location l : script.possibleBreakpoints(0, 0, -1, -1)) {
+            positions.add(l.line() + ":" + l.column());
+        }
+        assertEquals(positions.get(0), "2:7", "nothing of the module's instantiation is breakable: " + positions);
+        assertFalse(positions.contains("4:7"), "nor is a function declaration: " + positions);
+    }
+
+    @Test
+    public void aClassDeclarationIsOneStop() throws Exception {
+        debugger.pauseOnStart();
+        final Future<Object> result = run("klass.js", "class K { static s = 1; }", "var k = K.s;", "k;");
+        PausedEvent event = awaitPause();
+        assertEquals(event.frames().get(0).location().line(), 0);
+        event.stepOver();
+        event = awaitPause();
+        assertEquals(event.frames().get(0).location().line(), 1, "the static elements are not a second stop");
+        event.resume();
+        assertEquals(await(result), 1);
+    }
+
+    @Test
     public void scopesAndThis() throws Exception {
         breakpointAt("scopes.js", 9);
         final Future<Object> result = run("scopes.js",
@@ -463,6 +566,7 @@ public class DebuggerTest {
         assertEquals(seen.get(ScopeType.LOCAL).get("q"), "3", seen.toString());
         assertTrue(seen.get(ScopeType.LOCAL).containsKey("arguments"), seen.toString());
         assertEquals(seen.get(ScopeType.CLOSURE).get("o"), "2", seen.toString());
+        assertEquals(seen.get(ScopeType.CLOSURE).get("p"), "1", "the outer function's parameter, after it returned: " + seen);
         assertEquals(describe(debugger, event, top.evaluate("this === obj")), "true");
         assertEquals(describe(debugger, event, top.evaluate("g + '!' + o + b + c + w")), "global!26c9");
         event.resume();
@@ -720,6 +824,67 @@ public class DebuggerTest {
         });
         event.resume();
         assertEquals(await(result), 41, "a write to the script scope reaches the global");
+    }
+
+    @Test
+    public void theScriptScopeListsTheTopLevelLexicalDeclarations() throws Exception {
+        breakpointAt("lexical.js", 3);
+        final Future<Object> result = run("lexical.js",
+                "var mine = 1;",
+                "let counter = 2;",
+                "const fixed = 3;",
+                "counter + fixed;");
+        final PausedEvent event = awaitPause();
+        final DebugScope script = event.frames().get(0).scopes().get(0);
+        assertEquals(script.type(), ScopeType.SCRIPT);
+        final List<String> names = new ArrayList<>();
+        for (final DebugProperty p : event.call(() -> debugger.values().ownProperties(script.object(), true, true))) {
+            names.add(p.name() + "=" + describe(debugger, event, p.value()));
+        }
+        assertEquals(names, List.of("counter=2", "fixed=3", "mine=1"), "the lexical declarations first, then the vars");
+        event.call(() -> {
+            debugger.values().setProperty(script.object(), "counter", 40);
+            return null;
+        });
+        event.resume();
+        assertEquals(await(result), 43, "a write to a lexical declaration reaches its binding");
+    }
+
+    @Test
+    public void aModuleScopeShowsItsImportsAndNotItsDefaultBinding() throws Exception {
+        final ScriptEngine modular = modularEngine(java.util.Map.of("dep.js", "export let shared = 7;"));
+        final Debugger modularDebugger = Debugger.of(modular);
+        modularDebugger.addListener(new DebugListener() {
+            @Override public void paused(final PausedEvent event) { pauses.add(event); }
+        });
+        try {
+            modular.put(ScriptEngine.FILENAME, "importer.js");
+            final Future<Object> result = worker.submit(() -> modular.eval(String.join("\n",
+                    "import { shared } from './dep.js';",
+                    "let own = 2;",
+                    "export function f(p) {",
+                    "  var local = p + own + shared;",
+                    "  debugger;",
+                    "}",
+                    "f(1);",
+                    "export default 3;")));
+            final PausedEvent event = awaitPause();
+            final java.util.Map<String, String> seen = new java.util.LinkedHashMap<>();
+            for (final DebugScope scope : event.frames().get(0).scopes()) {
+                if (scope.type() == ScopeType.CLOSURE) {
+                    for (final DebugProperty p : event.call(() -> modularDebugger.values().ownProperties(scope.object(), true, true))) {
+                        seen.put(p.name(), describe(modularDebugger, event, p.value()));
+                    }
+                }
+            }
+            assertEquals(seen.get("own"), "2", seen.toString());
+            assertEquals(seen.get("shared"), "7", "an import shows the value it reads: " + seen);
+            assertFalse(seen.containsKey("*default*"), seen.toString());
+            event.resume();
+            result.get(TIMEOUT, TimeUnit.SECONDS);
+        } finally {
+            modularDebugger.close();
+        }
     }
 
     @Test

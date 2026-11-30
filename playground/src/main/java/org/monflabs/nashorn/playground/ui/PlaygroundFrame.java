@@ -407,7 +407,9 @@ public final class PlaygroundFrame extends JFrame {
             final DebuggerPanel panel = new DebuggerPanel(mono, dark);
             final JFrame frame = new JFrame("Nashorn Debugger");
             frame.setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-            frame.setSize(1200, 850);
+            // 90% of the playground's width and 7/9 of its height, centered on it
+            frame.setSize((int) Math.round(PlaygroundFrame.this.getWidth() * 0.9),
+                    (int) Math.round(PlaygroundFrame.this.getHeight() * 7.0 / 9));
             // centred on the playground window rather than dropped at the
             // screen origin - it has to be sized first, since the centring is
             // computed from the frame's current size

@@ -495,8 +495,9 @@ public final class RecompilableScriptFunctionData extends ScriptFunctionData imp
             new Context.ThrowErrorManager(),
             isStrict(),
             // source starts at line 0, so even though lineNumber is the correct declaration line, back off
-            // one to make it exclusive
-            lineNumber - 1,
+            // one to make it exclusive. A module starts at the start of its source, ahead of the
+            // comments and blank lines its line, the line of its first token, leaves out.
+            isModule ? source.getLine(descPosition) - 1 : lineNumber - 1,
             context.getLogger(Parser.class));
 
         if (getFunctionFlag(FunctionNode.IS_ANONYMOUS)) {

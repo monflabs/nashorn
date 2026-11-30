@@ -1424,7 +1424,7 @@ final class ES6Desugar extends NodeVisitor<LexicalContext> {
         // if (MODULE_INSTANTIATING()) { return; }
         statements.add(new IfNode(line, token, finish,
                 new RuntimeNode(token, finish, RuntimeNode.Request.MODULE_INSTANTIATING),
-                new Block(token, finish, new ReturnNode(line, token, finish, null)),
+                new Block(token, finish, new ReturnNode(Node.NO_LINE_NUMBER, token, finish, null)),
                 null));
 
         for (; i < original.size(); i++) {

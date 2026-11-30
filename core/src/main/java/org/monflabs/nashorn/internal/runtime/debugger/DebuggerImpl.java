@@ -491,6 +491,21 @@ public final class DebuggerImpl implements Debugger {
     }
 
     /**
+     * The outermost entry into script on the calling thread has returned. A
+     * step that the last frame left pending, because that entry was a module
+     * graph whose next body was still to run, ends here.
+     */
+    public static void entryExited() {
+        if (!Hooks.interesting) {
+            return;
+        }
+        final ShadowStack stack = ShadowStack.current();
+        if (stack.depth() == 0) {
+            stack.clearStep();
+        }
+    }
+
+    /**
      * Whether the current thread paused since its outermost execution began -
      * set by {@link Hooks#pause}, read and reset by {@link #executionFinished()}.
      */

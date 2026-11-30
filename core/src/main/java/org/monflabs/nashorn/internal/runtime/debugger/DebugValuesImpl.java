@@ -35,6 +35,7 @@ import org.monflabs.nashorn.api.debugger.DebugException;
 import org.monflabs.nashorn.api.debugger.DebugProperty;
 import org.monflabs.nashorn.api.debugger.DebugValues;
 import org.monflabs.nashorn.api.debugger.ExecutionContext;
+import org.monflabs.nashorn.internal.ir.Module;
 import org.monflabs.nashorn.internal.objects.ArrayBufferView;
 import org.monflabs.nashorn.internal.objects.Global;
 import org.monflabs.nashorn.internal.objects.NativeArrayBuffer;
@@ -300,6 +301,9 @@ final class DebugValuesImpl implements DebugValues {
     public List<DebugProperty> ownProperties(final Object object, final boolean includeNonEnumerable, final boolean includeIndexed) {
         final List<DebugProperty> properties = new ArrayList<>();
         if (object instanceof ScriptScopeView view) {
+            // the scripts' let, const and class declarations, which the global
+            // object does not hold, then their vars and functions, which it does
+            properties.addAll(ownProperties(view.global().getLexicalScope(), includeNonEnumerable, includeIndexed));
             for (final DebugProperty p : ownProperties(view.global(), includeNonEnumerable, includeIndexed)) {
                 if (view.isScriptProperty(p.key())) {
                     properties.add(p);
@@ -313,8 +317,13 @@ final class DebugValuesImpl implements DebugValues {
             }
             return properties;
         }
+        final boolean scope = so.isScope();
         for (final Object key : so.getOwnKeysAndSymbols(includeNonEnumerable)) {
             if (!includeIndexed && key instanceof String s && isArrayIndex(s)) {
+                continue;
+            }
+            if (scope && Module.DEFAULT_EXPORT_BINDING_NAME.equals(key)) {
+                // the binding a module keeps an unnamed default export in
                 continue;
             }
             final String name = key instanceof Symbol ? key.toString() : (String)key;
@@ -323,7 +332,12 @@ final class DebugValuesImpl implements DebugValues {
                 if (!(descriptor instanceof PropertyDescriptor pd)) {
                     continue;
                 }
-                if (pd.type() == PropertyDescriptor.ACCESSOR) {
+                if (scope && pd.type() == PropertyDescriptor.ACCESSOR) {
+                    // an import, which a module's scope holds as a getter that
+                    // reads the binding where it is exported: shown as its value
+                    properties.add(new DebugProperty(name, key, so.get(key), null, null,
+                            false, true, false, true, false));
+                } else if (pd.type() == PropertyDescriptor.ACCESSOR) {
                     properties.add(new DebugProperty(name, key, null, pd.getGetter(), pd.getSetter(),
                             false, pd.isEnumerable(), pd.isConfigurable(), true, false));
                 } else {
@@ -539,7 +553,8 @@ final class DebugValuesImpl implements DebugValues {
     @Override
     public void setProperty(final Object object, final Object key, final Object value) {
         if (object instanceof ScriptScopeView view) {
-            view.global().set(key, value, 0);
+            final ScriptObject lexical = view.global().getLexicalScope();
+            (lexical.hasOwnProperty(key) ? lexical : view.global()).set(key, value, 0);
         } else if (object instanceof ScriptObject so) {
             so.set(key, value, 0);
         }

@@ -28,7 +28,9 @@ import org.monflabs.nashorn.internal.objects.Global;
  * The "script" scope of a program frame: the global object seen through a
  * filter that leaves out the built-ins, so that what a script declared at its
  * top level - its vars, its functions - is what a debugger shows first, the
- * way V8's script scope does. Reads and writes go straight to the global.
+ * way V8's script scope does, after the let, const and class declarations of
+ * the global's lexical scope. Reads and writes go straight to the global, or
+ * to the lexical scope for one of its declarations.
  *
  * @param global the global object
  * @param builtinKeys the keys the global had before any script ran

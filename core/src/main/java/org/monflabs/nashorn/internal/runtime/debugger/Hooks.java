@@ -37,6 +37,7 @@ import org.monflabs.nashorn.api.debugger.ScriptTerminated;
 import org.monflabs.nashorn.internal.codegen.CompilerConstants;
 import org.monflabs.nashorn.internal.codegen.CompilerConstants.Call;
 import org.monflabs.nashorn.internal.runtime.ECMAException;
+import org.monflabs.nashorn.internal.runtime.JobQueue;
 import org.monflabs.nashorn.internal.runtime.ScriptFunction;
 import org.monflabs.nashorn.internal.runtime.ScriptObject;
 import org.monflabs.nashorn.internal.runtime.Source;
@@ -209,8 +210,21 @@ public final class Hooks {
         final ShadowStack stack = ShadowStack.current();
         stack.pop();
         if (stack.depth() == 0) {
-            stack.clearStep();
+            clearStepUnlessNested(stack);
             stack.terminating = false;
+        }
+    }
+
+    /**
+     * The thread's last script frame returned. A pending step ends with it,
+     * unless an enclosing entry from Java is still running: the evaluation of
+     * a module graph calls each module body twice, to instantiate and then to
+     * evaluate it, and a step goes on into the next one, until
+     * {@link DebuggerImpl#entryExited} ends it.
+     */
+    private static void clearStepUnlessNested(final ShadowStack stack) {
+        if (stack.step != ShadowStack.StepMode.NONE && !JobQueue.isNestedEntry()) {
+            stack.clearStep();
         }
     }
 
@@ -225,7 +239,7 @@ public final class Hooks {
         }
         stack.pop();
         if (stack.depth() == 0) {
-            stack.clearStep();
+            clearStepUnlessNested(stack);
             stack.pausedThrown = null;
             stack.terminating = false;
         }
